@@ -17,8 +17,9 @@ Current implementation includes:
 - Diff streaming via RFC 6902 JSON Patch envelopes
 - Filesystem delta events via `notify`
 - macOS backend with baseline fallback and macOS enrichments
-- Linux backend with baseline fallback and Hyprland IPC enrichment
-- CLI/schema/stream integration tests
+- Linux backend with baseline fallback and Hyprland IPC enrichment (including automatic Hyprland socket discovery over SSH)
+- Zero-install remote perception (`-t/--target`, `--transport`, `--exec`, `--remote-mode`) over SSH, Tailscale SSH, Docker/Podman, Kubernetes, ADB, or custom tunnels — works across Linux servers, Raspberry Pis, Jetson, Smart TVs/BusyBox, macOS, containers, and Windows OpenSSH hosts without installing `vz` on the target
+- CLI/schema/stream/remote integration tests
 
 ## Usage
 
@@ -34,7 +35,32 @@ vz --no-public-ip wake
 vz --verbose wake
 vz --all-connections snapshot
 vz --watch-path /tmp watch --diff
+
+# Remote zero-install perception (no vz needed on target host)
+vz -t user@server wake
+vz -t pi4                                  # compact pretty snapshot over SSH / Tailscale MagicDNS
+vz -t ssh://nvidia@jetson:2222 wake
+vz -t tailscale://mac-mini snapshot
+vz -t docker://plex wake
+vz -t kubectl://prod/api-0 snapshot
+vz -t adb://192.168.1.50:5555 wake         # Android TV / Smart TV
+vz --exec "ssh -J bastion internal-host" wake
+vz --exec "pct exec 101 --" snapshot       # Proxmox LXC
+vz -t myserver watch --diff --interval 500 # single persistent remote shell session
+vz -t myserver --remote-mode probe wake    # force pure agentless probe (zero disk footprint)
+vz -t myserver --remote-mode upload wake   # stage & cache a matching static vz binary remotely
 ```
+
+### Remote Execution Modes
+
+When `-t/--target` or `--exec` is set, `vz` runs remotely and attaches a `remote` metadata block (`target`, `transport`, `mode`) to the standard `WakeObservation` / `Observation` JSON:
+
+- `--remote-mode auto` (default): in a single round-trip, uses remote `vz` if already on `PATH`, otherwise seamlessly falls back to a self-contained agentless probe (strict POSIX `sh` for Linux/macOS/BusyBox/Pi/Jetson/TVs/containers, with automatic PowerShell fallback for Windows OpenSSH).
+- `--remote-mode probe`: always runs the zero-install agentless probe without touching disk on the remote host.
+- `--remote-mode remote-vz`: requires `vz` to already be installed on the remote host.
+- `--remote-mode upload`: detects remote OS/arch, locates a matching binary from `--remote-bin`, `~/.cache/vz/bins/<target>/vz`, or local `vz` (when OS+arch match), stages it once in remote cache, and executes native `vz`.
+
+SSH runs non-interactively (`-T -o BatchMode=yes -o ConnectTimeout=<secs>`) so agents never hang on password or TTY prompts. Extra `-o` flags can be passed via repeatable `--ssh-opt KEY=VAL`.
 
 `vz` without a subcommand behaves like a compact, pretty-printed `vz snapshot` (not a stream). Duplicate active connections from the same app/process are grouped with `connection_count`, aggregate rows use `remote_addr: "(multiple)"`, and `vz --verbose` restores the full raw connection list while keeping the readable formatting. Use explicit `vz snapshot` when you want the same one-shot data as compact single-line JSON for scripts.
 
@@ -73,6 +99,8 @@ curl -fsSL https://raw.githubusercontent.com/MLTQ/vizier/master/scripts/install.
 
 The release workflow publishes prebuilt archives for:
 - `x86_64-unknown-linux-gnu`
+- `x86_64-unknown-linux-musl` (static)
+- `aarch64-unknown-linux-musl` (static)
 - `aarch64-apple-darwin`
 
 macOS release builds are Apple Silicon only.

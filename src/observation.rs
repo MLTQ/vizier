@@ -2,10 +2,19 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteMeta {
+    pub target: String,
+    pub transport: String,
+    pub mode: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WakeObservation {
     pub schema_version: u32,
     pub ts: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteMeta>,
     pub machine: MachineInfo,
     pub user: UserInfo,
     pub datetime: DateTimeInfo,
@@ -171,6 +180,8 @@ pub struct Observation {
     pub schema_version: u32,
     pub ts: f64,
     pub monotonic_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote: Option<RemoteMeta>,
     pub idle_ms: u64,
     pub focus: Option<WindowInfo>,
     pub windows: Vec<WindowInfo>,

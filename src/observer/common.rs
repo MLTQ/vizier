@@ -96,6 +96,7 @@ impl Observer for BaselineObserver {
                 schema_version: 1,
                 ts,
                 monotonic_ms: self.started_at.elapsed().as_millis() as u64,
+                remote: None,
                 idle_ms: 0,
                 focus,
                 windows,
@@ -121,6 +122,7 @@ impl Observer for BaselineObserver {
             schema_version: 1,
             ts,
             monotonic_ms: self.started_at.elapsed().as_millis() as u64,
+            remote: None,
             idle_ms: 0,
             focus: None,
             windows,
@@ -160,6 +162,7 @@ impl Waker for BaselineWaker {
         let wake = WakeObservation {
             schema_version: 1,
             ts,
+            remote: None,
             machine: MachineInfo {
                 hostname: hostname.clone(),
                 os: System::name().unwrap_or_else(|| env::consts::OS.to_string()),
@@ -513,7 +516,12 @@ fn detect_vpn_interface() -> (bool, Option<String>) {
     if let Ok(ifaces) = if_addrs::get_if_addrs() {
         for iface in ifaces {
             let name = iface.name;
-            if name.starts_with("tun") || name.starts_with("wg") || name.starts_with("utun") {
+            if name.starts_with("tun")
+                || name.starts_with("wg")
+                || name.starts_with("utun")
+                || name.starts_with("tailscale")
+                || name.starts_with("zt")
+            {
                 return (true, Some(name));
             }
         }

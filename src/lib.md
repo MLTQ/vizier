@@ -6,7 +6,7 @@ Library entry point exposing reusable modules for schema, collectors, and diffin
 ## Components
 
 ### Module exports
-- **Does**: Re-exports `diff`, `observation`, `observer`, and `util` modules.
+- **Does**: Re-exports `diff`, `observation`, `observer`, `remote`, and `util` modules.
 - **Interacts with**: `main.rs` and integration tests.
 
 ## Contracts

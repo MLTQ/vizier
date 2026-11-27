@@ -11,8 +11,8 @@ use serde_json::Value;
 use sysinfo::System;
 
 use crate::observation::{
-    Bounds, DisplayInfo, GpuInfo, RunningProcessInfo, SessionInfo, TerminalCtx, WakeObservation,
-    WindowInfo,
+    Bounds, DisplayInfo, GpuInfo, Point, RunningProcessInfo, SessionInfo, TerminalCtx,
+    WakeObservation, WindowInfo,
 };
 use crate::observer::common::{BaselineObserver, BaselineWaker};
 use crate::observer::{Observer, ObserverConfig, WakeConfig, Waker};
@@ -64,6 +64,10 @@ impl Observer for LinuxObserver {
                     shell: "unknown".to_string(),
                 });
             }
+        }
+
+        if let Some(cursor) = hyprland_cursor_pos(&socket_path) {
+            observation.cursor = cursor;
         }
 
         Ok(observation)
@@ -137,15 +141,50 @@ impl Waker for LinuxWaker {
 }
 
 fn hyprland_socket_path() -> Option<PathBuf> {
-    let signature = env::var("HYPRLAND_INSTANCE_SIGNATURE").ok()?;
-    let runtime = env::var("XDG_RUNTIME_DIR").ok()?;
+    let runtime = env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| {
+            // SAFETY: libc::geteuid has no preconditions and returns the effective uid.
+            let uid = unsafe { libc::geteuid() };
+            format!("/run/user/{uid}")
+        });
 
-    let path = PathBuf::from(runtime)
-        .join("hypr")
-        .join(signature)
-        .join(".socket.sock");
+    if let Ok(signature) = env::var("HYPRLAND_INSTANCE_SIGNATURE")
+        && !signature.is_empty()
+    {
+        let path = PathBuf::from(&runtime)
+            .join("hypr")
+            .join(signature)
+            .join(".socket.sock");
 
-    if path.exists() { Some(path) } else { None }
+        if path.exists() {
+            return Some(path);
+        }
+    }
+
+    // Fallback discovery for SSH / detached sessions where HYPRLAND_INSTANCE_SIGNATURE is unset.
+    let hypr_dir = PathBuf::from(&runtime).join("hypr");
+    let entries = fs::read_dir(hypr_dir).ok()?;
+    let mut candidates: Vec<(std::time::SystemTime, PathBuf)> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let sock = entry.path().join(".socket.sock");
+            let meta = fs::metadata(&sock).ok()?;
+            let modified = meta.modified().unwrap_or(std::time::UNIX_EPOCH);
+            Some((modified, sock))
+        })
+        .collect();
+    candidates.sort_by_key(|left| std::cmp::Reverse(left.0));
+    candidates.into_iter().next().map(|(_, path)| path)
+}
+
+fn hyprland_cursor_pos(socket_path: &PathBuf) -> Option<Point> {
+    let raw = hypr_query(socket_path, "j/cursorpos")?;
+    let pos: Value = serde_json::from_str(&raw).ok()?;
+    let x = pos.get("x").and_then(|v| v.as_i64())? as i32;
+    let y = pos.get("y").and_then(|v| v.as_i64())? as i32;
+    Some(Point { x, y })
 }
 
 fn hyprland_clients(socket_path: &PathBuf) -> Option<Vec<WindowInfo>> {

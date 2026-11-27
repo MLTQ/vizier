@@ -6,9 +6,9 @@ CLI entry point for `vz`. Parses arguments, dispatches commands, and serializes 
 ## Components
 
 ### `Cli`
-- **Does**: Defines global flags and subcommands exposed by the binary.
-- **Interacts with**: `create_observer` and `create_waker` in `observer/mod.rs`.
-- **Rationale**: Bare `vz` defaults to a one-shot compact, pretty-printed `snapshot` for quick terminal use; `--verbose` restores the full raw snapshot while keeping the readable formatting; `wake` remains explicit and uses compact output unless `--verbose` is set.
+- **Does**: Defines global flags (including remote targeting `-t/--target`, `--transport`, `--exec`, `--remote-mode`, `--remote-bin`, `--ssh-opt`, `--remote-timeout`) and subcommands exposed by the binary.
+- **Interacts with**: `create_observer` / `create_waker` in `observer/mod.rs` and `create_remote_observer` / `create_remote_waker` in `remote/mod.rs`.
+- **Rationale**: Bare `vz` defaults to a one-shot compact, pretty-printed `snapshot` for quick terminal use; `--verbose` restores the full raw snapshot while keeping the readable formatting; `wake` remains explicit and uses compact output unless `--verbose` is set; remote flags compose identically across bare `vz`, `wake`, `snapshot`, and `watch --diff`.
 
 ### `run`
 - **Does**: Executes one-shot (`wake`, `snapshot`) and streaming (`watch`) flows.

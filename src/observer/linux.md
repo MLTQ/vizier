@@ -14,7 +14,7 @@ Linux-specific observer and wake collectors with Hyprland IPC enrichment and Lin
 - **Interacts with**: `BaselineWaker` in `common.rs`.
 
 ### `LinuxObserver::snapshot`
-- **Does**: Starts from baseline snapshot and enriches data via Hyprland IPC when available (`clients`, `activewindow`, `monitors`).
+- **Does**: Starts from baseline snapshot and enriches data via Hyprland IPC when available (`clients`, `activewindow`, `monitors`, `cursorpos`), including auto-discovering `/run/user/$UID/hypr/*/.socket.sock` when `HYPRLAND_INSTANCE_SIGNATURE` is unset (e.g. inside SSH sessions).
 - **Interacts with**: Unix socket IPC, `Observation` schema, and terminal cwd probes in `/proc`.
 
 ### `LinuxWaker::wake`

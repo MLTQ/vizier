@@ -19,7 +19,8 @@ Use it when you need:
 2. Use `vz --verbose` when you need the full raw snapshot.
 3. Use `vz wake` for cold-start orientation; add `--verbose` for the full wake payload.
 4. Use `vz watch --diff` for continuous deltas.
-5. If you are writing Rust in another local app, prefer the `vizier` crate over shelling out to `vz`.
+5. Use `vz -t <host>` / `vz -t <host> wake` to inspect **any remote machine without installing `vz` on it** (SSH, Tailscale SSH, Docker, Podman, Kubernetes, ADB, or `--exec "<tunnel cmd>"`).
+6. If you are writing Rust in another local app, prefer the `vizier` crate over shelling out to `vz`.
 
 ## CLI Modes
 
@@ -91,6 +92,37 @@ Notes:
 - `--watch-path` changes the filesystem watch root (default is home dir)
 
 Use this for continuous telemetry or ingestion pipelines.
+
+### Remote Perception (Zero-Install)
+
+Install `vz` only where the agent runs, then observe any reachable host over SSH, Tailscale, containers, ADB, or custom tunnels:
+
+```bash
+vz -t user@server wake
+vz -t pi4                                  # compact pretty snapshot over SSH / Tailscale MagicDNS
+vz -t ssh://nvidia@jetson:2222 wake
+vz -t tailscale://mac-mini snapshot
+vz -t docker://plex wake
+vz -t kubectl://prod/api-0 snapshot
+vz -t adb://192.168.1.50:5555 wake
+vz --exec "ssh -J bastion internal-host" wake
+vz --exec "pct exec 101 --" snapshot
+vz -t myserver watch --diff --interval 500
+```
+
+Remote flags:
+- `-t, --target <TARGET>`: host or URI (`ssh://`, `tailscale://`, `docker://`, `podman://`, `kubectl://`, `adb://`, `cmd://`)
+- `--transport <ssh|tailscale|docker|podman|kubectl|adb|cmd>`: explicit transport override
+- `--exec <COMMAND>`: custom tunnel command prefix (e.g. `ssh -J jump host`, `pct exec 101 --`, `gcloud compute ssh vm --`)
+- `--remote-mode <auto|probe|remote-vz|upload>` (default `auto`):
+  - `auto`: in one round-trip, uses remote `vz` if on `PATH`, else runs a self-contained zero-footprint POSIX probe (auto-falling back to PowerShell on Windows OpenSSH)
+  - `probe`: always runs the agentless probe with zero files written to target disk
+  - `remote-vz`: requires `vz` already installed on the remote host
+  - `upload`: stages and caches a matching static binary (`--remote-bin` or `~/.cache/vz/bins/<target>/vz` or matching local `vz`)
+- `--ssh-opt <KEY=VAL>`: repeatable OpenSSH `-o` passthrough
+- `--remote-timeout <SECS>`: connect/command timeout (default `15`, always non-interactive `BatchMode=yes`)
+
+Remote payloads keep the exact `WakeObservation` / `Observation` schema and include `"remote": { "target", "transport", "mode" }`. Remote `watch` keeps one persistent remote shell session open across ticks.
 
 ## Output Expectations
 

@@ -5,6 +5,10 @@ Defines all serialized JSON contracts for `WakeObservation` and live `Observatio
 
 ## Components
 
+### `RemoteMeta`
+- **Does**: Optional metadata (`target`, `transport`, `mode`) attached to remote `WakeObservation` and `Observation` payloads and omitted for local observations via `skip_serializing_if`.
+- **Interacts with**: Populated by `RemoteWaker` and `RemoteObserver` in `remote/mod.rs`.
+
 ### `WakeObservation`
 - **Does**: Represents cold-start orientation data.
 - **Interacts with**: Populated by `BaselineWaker` in `observer/common.rs`.

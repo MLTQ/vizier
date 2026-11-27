@@ -6,8 +6,8 @@ Builds distributable `vz` binaries for supported macOS and Linux targets in GitH
 ## Components
 
 ### `build` job
-- **Does**: Compiles release binaries for Linux x86_64 and macOS arm64.
-- **Interacts with**: Cargo, GitHub-hosted runners, and the repo's `Cargo.toml` binary target.
+- **Does**: Compiles release binaries for Linux x86_64 (glibc + static musl), Linux aarch64 (static musl), and macOS arm64.
+- **Interacts with**: Cargo, `musl-tools`, GitHub-hosted runners, and the repo's `Cargo.toml` binary target.
 
 ### Artifact packaging
 - **Does**: Produces `tar.gz` archives and SHA-256 checksum files for each target.
