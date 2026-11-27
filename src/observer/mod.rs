@@ -52,6 +52,26 @@ pub fn create_observer(config: ObserverConfig) -> Box<dyn Observer> {
 }
 
 #[cfg(target_os = "macos")]
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    macos::create_oneshot_observer(config)
+}
+
+#[cfg(target_os = "linux")]
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    linux::create_oneshot_observer(config)
+}
+
+#[cfg(target_os = "windows")]
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    windows::create_oneshot_observer(config)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    Box::new(common::BaselineObserver::new_oneshot(config))
+}
+
+#[cfg(target_os = "macos")]
 pub fn create_waker(config: WakeConfig) -> Box<dyn Waker> {
     macos::create_waker(config)
 }

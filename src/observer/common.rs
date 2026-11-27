@@ -1,7 +1,10 @@
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
+use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Result;
@@ -25,24 +28,35 @@ pub struct BaselineObserver {
     started_at: Instant,
     all_connections: bool,
     rx: Option<Receiver<notify::Result<Event>>>,
-    _watcher: Option<RecommendedWatcher>,
+    stop_watcher: Option<Arc<AtomicBool>>,
     seen_first_snapshot: bool,
 }
 
 impl BaselineObserver {
     pub fn new(config: ObserverConfig) -> Self {
-        let watch_target = config.watch_path.or_else(dirs::home_dir);
+        Self::with_fs_watch(config, true)
+    }
 
-        let (watcher, rx) = match watch_target {
-            Some(path) => setup_watcher(&path),
-            None => (None, None),
+    pub fn new_oneshot(config: ObserverConfig) -> Self {
+        Self::with_fs_watch(config, false)
+    }
+
+    fn with_fs_watch(config: ObserverConfig, enable_fs_watch: bool) -> Self {
+        let (rx, stop_watcher) = if enable_fs_watch {
+            let watch_target = config.watch_path.or_else(dirs::home_dir);
+            match watch_target {
+                Some(path) => setup_watcher_async(path),
+                None => (None, None),
+            }
+        } else {
+            (None, None)
         };
 
         Self {
             started_at: Instant::now(),
             all_connections: config.all_connections,
             rx,
-            _watcher: watcher,
+            stop_watcher,
             seen_first_snapshot: false,
         }
     }
@@ -239,31 +253,99 @@ impl Waker for BaselineWaker {
     }
 }
 
-fn setup_watcher(
-    path: &Path,
+impl Drop for BaselineObserver {
+    fn drop(&mut self) {
+        if let Some(flag) = &self.stop_watcher {
+            flag.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+fn setup_watcher_async(
+    path: PathBuf,
 ) -> (
-    Option<RecommendedWatcher>,
     Option<Receiver<notify::Result<Event>>>,
+    Option<Arc<AtomicBool>>,
 ) {
     let (tx, rx) = mpsc::channel();
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop_bg = Arc::clone(&stop);
 
-    let watcher_result = RecommendedWatcher::new(
-        move |res| {
-            let _ = tx.send(res);
-        },
-        NotifyConfig::default(),
-    );
+    thread::spawn(move || {
+        let watcher_result = RecommendedWatcher::new(
+            move |res| {
+                let _ = tx.send(res);
+            },
+            NotifyConfig::default(),
+        );
 
-    let mut watcher = match watcher_result {
-        Ok(watcher) => watcher,
-        Err(_) => return (None, None),
-    };
+        let mut watcher = match watcher_result {
+            Ok(watcher) => watcher,
+            Err(_) => return,
+        };
 
-    if watcher.watch(path, RecursiveMode::Recursive).is_err() {
-        return (None, None);
+        register_watch_paths(&mut watcher, &path, &stop_bg);
+
+        while !stop_bg.load(Ordering::Relaxed) {
+            thread::sleep(Duration::from_millis(100));
+        }
+    });
+
+    (Some(rx), Some(stop))
+}
+
+#[cfg(target_os = "macos")]
+fn register_watch_paths(watcher: &mut RecommendedWatcher, root: &Path, _stop: &AtomicBool) {
+    let _ = watcher.watch(root, RecursiveMode::Recursive);
+}
+
+#[cfg(not(target_os = "macos"))]
+fn register_watch_paths(watcher: &mut RecommendedWatcher, root: &Path, stop: &AtomicBool) {
+    const MAX_WATCHED_DIRS: usize = 2048;
+
+    let mut count = 0usize;
+    for entry in WalkDir::new(root)
+        .max_depth(4)
+        .into_iter()
+        .filter_entry(|e| !is_ignored_watch_dir(e))
+        .flatten()
+    {
+        if stop.load(Ordering::Relaxed) || count >= MAX_WATCHED_DIRS {
+            break;
+        }
+        if entry.file_type().is_dir()
+            && watcher
+                .watch(entry.path(), RecursiveMode::NonRecursive)
+                .is_ok()
+        {
+            count += 1;
+        }
     }
+}
 
-    (Some(watcher), Some(rx))
+fn is_ignored_watch_dir(entry: &walkdir::DirEntry) -> bool {
+    if entry.depth() == 0 || !entry.file_type().is_dir() {
+        return false;
+    }
+    let Some(name) = entry.file_name().to_str() else {
+        return false;
+    };
+    matches!(
+        name,
+        ".git"
+            | "node_modules"
+            | ".cache"
+            | "target"
+            | ".cargo"
+            | ".rustup"
+            | ".local"
+            | ".npm"
+            | ".venv"
+            | "venv"
+            | "__pycache__"
+            | "Library"
+            | ".Trash"
+    )
 }
 
 fn map_notify_event(event: Event) -> Vec<FSEvent> {
@@ -362,6 +444,7 @@ fn recent_files(home: &Path) -> Vec<RecentFileInfo> {
     for entry in WalkDir::new(home)
         .max_depth(5)
         .into_iter()
+        .filter_entry(|e| !is_ignored_watch_dir(e))
         .filter_map(|x| x.ok())
         .filter(|x| x.file_type().is_file())
     {

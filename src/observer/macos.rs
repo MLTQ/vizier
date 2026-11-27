@@ -26,6 +26,12 @@ pub fn create_observer(config: ObserverConfig) -> Box<dyn Observer> {
     })
 }
 
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    Box::new(MacObserver {
+        baseline: BaselineObserver::new_oneshot(config),
+    })
+}
+
 pub fn create_waker(config: WakeConfig) -> Box<dyn Waker> {
     Box::new(MacWaker {
         baseline: BaselineWaker::new(config),

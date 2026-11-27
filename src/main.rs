@@ -8,7 +8,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use serde::Serialize;
 use vizier::diff::create_diff_envelope;
 use vizier::observer::{
-    Observer, ObserverConfig, WakeConfig, Waker, create_observer, create_waker,
+    Observer, ObserverConfig, WakeConfig, Waker, create_observer, create_oneshot_observer,
+    create_waker,
 };
 use vizier::remote::transport::{TransportKind, TransportSpec};
 use vizier::remote::{RemoteConfig, RemoteMode, create_remote_observer, create_remote_waker};
@@ -162,7 +163,7 @@ fn run() -> Result<()> {
                     remote_cfg.persistent = false;
                     create_remote_observer(obs_cfg, remote_cfg)
                 }
-                None => create_observer(obs_cfg),
+                None => create_oneshot_observer(obs_cfg),
             };
             let snapshot = observer.snapshot()?;
             let snapshot = if default_command && !cli.verbose {

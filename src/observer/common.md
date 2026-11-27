@@ -6,7 +6,7 @@ Provides baseline cross-platform collectors used as initial implementation and f
 ## Components
 
 ### `BaselineObserver`
-- **Does**: Produces live observations and tracks filesystem event deltas.
+- **Does**: Produces live observations and tracks filesystem event deltas. Supports `new_oneshot` (skips filesystem watcher setup entirely) and async bounded/filtered watcher registration in `new` so Linux `inotify` never blocks initial snapshots on large home directories.
 - **Interacts with**: `notify` watcher, `Observation` schema types, net helpers in `util/net.rs`.
 
 ### `BaselineWaker`

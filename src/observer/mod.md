@@ -13,8 +13,8 @@ Defines observation interfaces and platform factory entry points. This module is
 - **Does**: Trait boundaries for live and wake collectors.
 - **Interacts with**: Implemented in `observer/common.rs` and wrapped by per-OS modules.
 
-### `create_observer`, `create_waker`
-- **Does**: Selects platform implementation via `cfg`.
+### `create_observer`, `create_oneshot_observer`, `create_waker`
+- **Does**: Selects platform implementation via `cfg`. `create_oneshot_observer` omits background filesystem watcher registration for instant one-shot snapshots.
 - **Interacts with**: `linux.rs`, `macos.rs`, `windows.rs`, and fallback to `common.rs`.
 
 ## Contracts

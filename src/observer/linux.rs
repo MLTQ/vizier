@@ -23,6 +23,12 @@ pub fn create_observer(config: ObserverConfig) -> Box<dyn Observer> {
     })
 }
 
+pub fn create_oneshot_observer(config: ObserverConfig) -> Box<dyn Observer> {
+    Box::new(LinuxObserver {
+        baseline: BaselineObserver::new_oneshot(config),
+    })
+}
+
 pub fn create_waker(config: WakeConfig) -> Box<dyn Waker> {
     Box::new(LinuxWaker {
         baseline: BaselineWaker::new(config),
@@ -320,6 +326,8 @@ fn hypr_bounds(value: &Value) -> Bounds {
 
 fn hypr_query(socket_path: &PathBuf, command: &str) -> Option<String> {
     let mut stream = UnixStream::connect(socket_path).ok()?;
+    let _ = stream.set_read_timeout(Some(std::time::Duration::from_millis(500)));
+    let _ = stream.set_write_timeout(Some(std::time::Duration::from_millis(500)));
     stream.write_all(command.as_bytes()).ok()?;
     stream.shutdown(std::net::Shutdown::Write).ok()?;
 
